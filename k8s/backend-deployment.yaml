@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clinical-diagnoses-backend
+  namespace: clinical-diagnoses
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: clinical-diagnoses-backend
+  template:
+    metadata:
+      labels:
+        app: clinical-diagnoses-backend
+    spec:
+      containers:
+        - name: backend
+          image: clinical-diagnoses-backend:2.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 5000
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: storage
+              mountPath: /app/storage
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: clinical-diagnoses-storage

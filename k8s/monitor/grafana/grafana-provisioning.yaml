@@ -1,0 +1,152 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: monitoring
+  labels:
+    grafana_datasource: "1"
+data:
+  prometheus.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+        editable: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  backend-pod-dashboard.json: |
+    {
+      "annotations":{"list":[{"builtIn":1,"type":"dashboard","name":"Annotations & Alerts","enable":true,"hide":true}]},
+      "editable": true,
+      "panels": [
+        {
+          "type": "stat",
+          "title": "CPU (cores) - Pod",
+          "gridPos": {"x":0,"y":0,"w":8,"h":6},
+          "targets": [
+            { "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"clinical-diagnoses\", pod=~\"$pod\"}[2m]))" }
+          ]
+        },
+        {
+          "type": "stat",
+          "title": "Memoria (MiB) - Pod",
+          "gridPos": {"x":8,"y":0,"w":8,"h":6},
+          "targets": [
+            { "expr": "sum(container_memory_working_set_bytes{namespace=\"clinical-diagnoses\", pod=~\"$pod\"}) / 1024 / 1024" }
+          ]
+        },
+        {
+          "type": "stat",
+          "title": "Reinicios (total) - Pod",
+          "gridPos": {"x":16,"y":0,"w":8,"h":6},
+          "targets": [
+            { "expr": "sum by (pod) (kube_pod_container_status_restarts_total{namespace=\"clinical-diagnoses\", pod=~\"$pod\"})" }
+          ]
+        },
+
+        {
+          "type": "timeseries",
+          "title": "CPU (cores) en el tiempo",
+          "gridPos": {"x":0,"y":6,"w":24,"h":8},
+          "targets": [
+            {
+              "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"clinical-diagnoses\", pod=~\"$pod\"}[2m]))",
+              "legendFormat": "{{pod}}"
+            }
+          ]
+        },
+        {
+          "type": "timeseries",
+          "title": "Memoria (MiB) en el tiempo",
+          "gridPos": {"x":0,"y":14,"w":24,"h":8},
+          "targets": [
+            {
+              "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"clinical-diagnoses\", pod=~\"$pod\"}) / 1024 / 1024",
+              "legendFormat": "{{pod}}"
+            }
+          ]
+        },
+
+        {
+          "type": "gauge",
+          "title": "CPU uso vs límite (%)",
+          "gridPos": {"x":0,"y":22,"w":24,"h":8},
+          "options": {
+            "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+            "orientation": "auto",
+            "showThresholdLabels": false,
+            "showThresholdMarkers": true
+          },
+          "targets": [
+            {
+              "expr": "100 * (sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"clinical-diagnoses\", pod=~\"$pod\"}[2m])) / sum by (pod) (kube_pod_container_resource_limits{namespace=\"clinical-diagnoses\", pod=~\"$pod\", resource=\"cpu\", unit=\"core\"}))"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "green", "value": null },
+                  { "color": "yellow", "value": 70 },
+                  { "color": "red", "value": 90 }
+                ]
+              }
+            },
+            "overrides": []
+          }
+        }
+      ],
+      "refresh": "10s",
+      "schemaVersion": 38,
+      "templating": {
+        "list": [
+          { "name": "namespace", "type": "constant", "query": "clinical-diagnoses", "hide": 2 },
+          {
+            "name": "pod",
+            "label": "Pod backend",
+            "type": "query",
+            "datasource": "Prometheus",
+            "query": "label_values(container_cpu_usage_seconds_total{namespace=\"clinical-diagnoses\", pod=~\"clinical-diagnoses-backend.*\"}, pod)",
+            "refresh": 1,
+            "includeAll": true,
+            "allValue": ".*"
+          }
+        ]
+      },
+      "time": {"from":"now-15m","to":"now"},
+      "title": "Clinical-Diagnoses Backend - Pod Metrics (CPU% vs limit)",
+      "version": 10
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-providers
+  namespace: monitoring
+data:
+  providers.yaml: |
+    apiVersion: 1
+    providers:
+      - name: 'default'
+        orgId: 1
+        folder: 'Dashboards'
+        type: file
+        disableDeletion: true
+        editable: false
+        updateIntervalSeconds: 10
+        options:
+          path: /var/lib/grafana/dashboards

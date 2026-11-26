@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07151c" />
+  <title>Acceso · Clinical-Diagnoses</title>
+  <link rel="stylesheet" href="styles.css?v=2.2.0" />
+</head>
+<body>
+  <div id="loginView" class="auth-layout">
+    <main class="auth-card">
+      <p class="eyebrow">Clinical-Diagnoses · Sistemas en la Nube</p>
+      <h1>Historias Clínicas Seguras</h1>
+      <p class="auth-description">Inicia sesión para acceder a las historias clínicas y herramientas de consulta.</p>
+
+      <form id="loginForm" class="auth-form" autocomplete="on">
+        <label for="loginUsername">Usuario</label>
+        <input id="loginUsername" name="username" type="text" autocomplete="username" required autofocus />
+
+        <label for="loginPassword">Contraseña</label>
+        <input id="loginPassword" name="password" type="password" autocomplete="current-password" required />
+
+        <p id="loginMessage" class="form-message hidden" role="alert"></p>
+        <button id="loginButton" class="primary-btn" type="submit">Iniciar sesión</button>
+      </form>
+
+      <p class="auth-footnote">Acceso exclusivo para el personal autorizado.</p>
+    </main>
+  </div>
+
+  <div id="passwordChangeView" class="auth-layout hidden">
+    <main class="auth-card">
+      <p class="eyebrow">Seguridad de la cuenta</p>
+      <h1>Cambia tu contraseña</h1>
+      <p id="passwordChangeHint" class="auth-description">Antes de continuar debes definir una contraseña personal.</p>
+
+      <form id="passwordChangeForm" class="auth-form">
+        <label for="currentPassword">Contraseña actual o temporal</label>
+        <input id="currentPassword" name="current_password" type="password" autocomplete="current-password" required />
+
+        <label for="newPassword">Nueva contraseña</label>
+        <input id="newPassword" name="new_password" type="password" minlength="12" autocomplete="new-password" required />
+        <span class="field-hint">Usa al menos 12 caracteres.</span>
+
+        <label for="confirmPassword">Confirma la nueva contraseña</label>
+        <input id="confirmPassword" name="confirm_password" type="password" minlength="12" autocomplete="new-password" required />
+
+        <p id="passwordChangeMessage" class="form-message hidden" role="alert"></p>
+        <button id="passwordChangeButton" class="primary-btn" type="submit">Guardar contraseña</button>
+      </form>
+      <button id="passwordChangeLogout" class="text-btn" type="button">Cerrar sesión</button>
+    </main>
+  </div>
+
+  <div id="appView" class="hidden">
+    <div class="container">
+      <header class="app-header">
+        <div class="app-brand">
+          <p class="eyebrow">Clinical-Diagnoses · Sistemas en la Nube</p>
+          <h1>Historias Clínicas Seguras</h1>
+          <p class="page-description">Registro y consulta de historias clínicas.</p>
+        </div>
+        <div class="account-toolbar">
+          <div class="account-identity">
+            <span id="currentUserName" class="account-name"></span>
+            <span id="currentUserRole" class="account-role"></span>
+          </div>
+          <button id="changePasswordButton" class="secondary-btn" type="button">Cambiar contraseña</button>
+          <button id="adminButton" class="secondary-btn hidden" type="button">Administrar usuarios</button>
+          <button id="logoutButton" class="secondary-btn" type="button">Salir</button>
+        </div>
+      </header>
+
+      <section id="adminPanel" class="admin-panel hidden" aria-labelledby="adminTitle">
+        <div class="admin-panel-header">
+          <div>
+            <p class="eyebrow">Administración</p>
+            <h2 id="adminTitle">Usuarios y accesos</h2>
+            <p class="section-description">Crea cuentas, actualiza perfiles y restablece contraseñas.</p>
+          </div>
+          <button id="closeAdminPanel" class="secondary-btn" type="button">Cerrar</button>
+        </div>
+
+        <div class="admin-grid">
+          <form id="createUserForm" class="admin-form">
+            <h3>Crear usuario</h3>
+            <label for="newUsername">Nombre de usuario</label>
+            <input id="newUsername" name="username" type="text" pattern="[a-z0-9][a-z0-9._-]{2,31}" maxlength="32" autocomplete="off" required />
+            <span class="field-hint">3–32 caracteres: minúsculas, números, punto, guion o guion bajo.</span>
+
+            <label for="newDisplayName">Nombre completo</label>
+            <input id="newDisplayName" name="display_name" type="text" maxlength="100" required />
+
+            <label for="newRole">Perfil</label>
+            <select id="newRole" name="role" required>
+              <option value="doctor">Doctor</option>
+              <option value="admin">Administrador</option>
+            </select>
+
+            <label for="newUserPassword">Contraseña temporal</label>
+            <input id="newUserPassword" name="password" type="password" minlength="12" autocomplete="new-password" required />
+            <span class="field-hint">La persona deberá cambiarla al iniciar sesión.</span>
+
+            <p id="createUserMessage" class="form-message hidden" role="status"></p>
+            <button class="primary-btn" type="submit">Crear cuenta</button>
+          </form>
+
+          <div class="admin-user-management">
+            <h3>Cuentas existentes</h3>
+            <p id="adminUsersMessage" class="form-message hidden" role="status"></p>
+            <div id="adminUsersList" class="admin-user-list" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <main>
+        <section class="workspace-section" aria-labelledby="new-record-title">
+          <div class="section-heading">
+            <p class="eyebrow">Registro clínico</p>
+            <h2 id="new-record-title">Nueva historia</h2>
+          </div>
+          <form id="clinicForm">
+            <label for="paciente" class="sr-only">Paciente</label>
+            <input id="paciente" type="text" name="paciente" placeholder="Nombre del paciente" required />
+
+            <label for="doctor" class="sr-only">Doctor</label>
+            <input id="doctor" type="text" name="doctor" placeholder="Doctor responsable" required />
+
+            <label for="fecha" class="sr-only">Fecha</label>
+            <input id="fecha" type="date" name="fecha" required />
+
+            <label for="diagnostico" class="sr-only">Diagnóstico</label>
+            <input id="diagnostico" type="text" name="diagnostico" placeholder="Diagnóstico" required />
+
+            <label for="cedula" class="sr-only">Cédula</label>
+            <input id="cedula" type="text" name="cedula"
+                   placeholder="Cédula (10 dígitos)"
+                   inputmode="numeric" pattern="\d{10}" maxlength="10" required
+                   title="Ingrese 10 dígitos de cédula ecuatoriana" />
+
+            <label for="imagen" class="sr-only">Imagen médica</label>
+            <input id="imagen" type="file" name="imagen" accept="image/*" required />
+
+            <div id="previewContainer"></div>
+            <p id="formMessage" class="form-message hidden" role="status"></p>
+            <button type="submit">Subir historia clínica</button>
+          </form>
+        </section>
+
+        <section class="workspace-section" aria-labelledby="search-title">
+          <div class="section-heading">
+            <p class="eyebrow">Consulta de registros</p>
+            <h2 id="search-title">Búsqueda</h2>
+          </div>
+          <div class="search-bar">
+            <label for="filterType" class="sr-only">Tipo de filtro</label>
+            <select id="filterType">
+              <option value="cedula" selected>Cédula</option>
+              <option value="paciente">Paciente</option>
+              <option value="doctor">Doctor</option>
+            </select>
+            <label for="searchInput" class="sr-only">Buscar historias clínicas</label>
+            <input id="searchInput" type="text" placeholder="Buscar..." />
+          </div>
+
+          <p id="loadingText" class="hidden" role="status" aria-live="polite">Cargando...</p>
+          <p id="appMessage" class="form-message hidden" role="status"></p>
+
+          <h2 class="records-heading">Historias clínicas</h2>
+          <div id="cardsContainer" class="cards-grid"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="modalPaciente">
+      <button id="modalClose" class="close-btn" type="button" aria-label="Cerrar detalle">&times;</button>
+      <img id="modalImage" src="" alt="Imagen médica de la historia clínica" />
+      <h2 id="modalPaciente"></h2>
+      <p><strong>Doctor:</strong> <span id="modalDoctor"></span></p>
+      <p><strong>Fecha:</strong> <span id="modalFecha"></span></p>
+      <p><strong>Cédula:</strong> <span id="modalCedula"></span></p>
+      <p><strong>Diagnóstico:</strong> <span id="modalDiagnostico"></span></p>
+      <div class="modal-actions">
+        <button id="modalDeleteBtn" class="danger-btn" type="button">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=2.2.0"></script>
+</body>
+</html>
