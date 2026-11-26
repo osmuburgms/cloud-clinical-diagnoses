@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#07151c" />
   <title>Administración de usuarios · Clinical-Diagnoses</title>
-  <link rel="stylesheet" href="/styles.css?v=2.5.0" />
+  <link rel="stylesheet" href="/styles.css?v=2.8.0" />
 </head>
 <body class="route-pending">
   <div class="container">
@@ -31,7 +31,7 @@
           <div>
             <p class="eyebrow">Administración</p>
             <h2 id="adminTitle">Usuarios y accesos</h2>
-            <p class="section-description">Crea cuentas, actualiza perfiles y restablece contraseñas.</p>
+            <p class="section-description">Crea cuentas, gestiona accesos y revisa solicitudes de cambio de contraseña.</p>
           </div>
         </div>
 
@@ -51,9 +51,9 @@
               <option value="admin">Administrador</option>
             </select>
 
-            <label for="newUserPassword">Contraseña temporal</label>
+            <label for="newUserPassword">Contraseña inicial</label>
             <input id="newUserPassword" name="password" type="password" minlength="12" autocomplete="new-password" required />
-            <span class="field-hint">La persona deberá cambiarla al iniciar sesión.</span>
+            <span class="field-hint">El administrador establece las contraseñas de los doctores.</span>
 
             <p id="createUserMessage" class="form-message hidden" role="status"></p>
             <button class="primary-btn" type="submit">Crear cuenta</button>
@@ -64,29 +64,39 @@
               <h3>Cuentas existentes</h3>
               <span id="adminUsersSummary" class="admin-users-summary" aria-live="polite">Cargando…</span>
             </div>
-            <p class="admin-help-text">El estado indica si la cuenta puede iniciar sesión. También se muestra si la contraseña temporal está pendiente de cambio.</p>
+            <p class="admin-help-text">El estado indica si la cuenta puede iniciar sesión. Las contraseñas de doctores solo las establece un administrador.</p>
             <p id="adminUsersMessage" class="form-message hidden" role="status"></p>
             <div id="adminUsersList" class="admin-user-list" aria-live="polite"></div>
           </div>
         </div>
+
+        <section class="admin-requests-panel" aria-labelledby="passwordRequestsTitle">
+          <div class="admin-users-title-row">
+            <h3 id="passwordRequestsTitle">Solicitudes de cambio de contraseña</h3>
+            <span id="passwordRequestsSummary" class="admin-users-summary" aria-live="polite">Cargando…</span>
+          </div>
+          <p class="admin-help-text">Al aprobar una solicitud, establece aquí la nueva contraseña. Deberás comunicársela al doctor por un canal seguro.</p>
+          <p id="passwordRequestsMessage" class="form-message hidden" role="status"></p>
+          <div id="passwordRequestsList" class="admin-request-list" aria-live="polite"></div>
+        </section>
       </section>
   </div>
   <dialog id="resetPasswordDialog" class="admin-dialog" aria-labelledby="resetPasswordTitle">
     <form id="resetPasswordForm" class="admin-form">
       <p class="eyebrow">Seguridad de la cuenta</p>
-      <h2 id="resetPasswordTitle">Restablecer contraseña</h2>
+      <h2 id="resetPasswordTitle">Establecer contraseña</h2>
       <p id="resetPasswordHint" class="section-description"></p>
-      <label for="resetPasswordInput">Nueva contraseña temporal</label>
+      <label for="resetPasswordInput">Nueva contraseña</label>
       <input id="resetPasswordInput" name="password" type="password" minlength="12" autocomplete="new-password" required />
-      <span class="field-hint">La persona deberá cambiarla al iniciar sesión.</span>
+      <span class="field-hint">Comunícala al usuario por un canal seguro. El doctor no podrá cambiarla desde su cuenta.</span>
       <p id="resetPasswordMessage" class="form-message hidden" role="alert"></p>
       <div class="dialog-actions">
         <button class="secondary-btn" type="button" id="cancelResetPassword">Cancelar</button>
-        <button class="primary-btn" type="submit" id="confirmResetPassword">Guardar contraseña temporal</button>
+        <button class="primary-btn" type="submit" id="confirmResetPassword">Guardar contraseña</button>
       </div>
     </form>
   </dialog>
-  <script src="/auth.js?v=2.5.0"></script>
-  <script src="/admin.js?v=2.5.0"></script>
+  <script src="/auth.js?v=2.8.0"></script>
+  <script src="/admin.js?v=2.8.0"></script>
 </body>
 </html>

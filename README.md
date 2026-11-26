@@ -25,8 +25,10 @@ El sistema está dividido en un frontend estático servido por Nginx y una API d
 - **Visualización:** muestra las historias como tarjetas y permite abrir el detalle con su imagen.
 - **Privacidad visual:** la interfaz oculta parte de la cédula y muestra sus últimos cuatro dígitos.
 - **Inicio de sesión:** cuatro cuentas iniciales para tres doctores y un administrador. La cuenta del doctor queda vinculada al nombre registrado en las historias que crea.
-- **Administración de usuarios:** el admin puede crear cuentas, cambiar nombres y perfiles, activar o desactivar accesos, restablecer contraseñas y eliminar cuentas. Las cuentas nuevas deben cambiar su contraseña temporal al entrar.
-- **Cambio de contraseña:** cada usuario puede actualizar su clave desde la interfaz.
+- **Administración de usuarios:** el administrador puede crear cuentas, cambiar nombres y perfiles, activar o desactivar accesos, establecer contraseñas y eliminar cuentas. El panel también muestra las solicitudes de cambio enviadas por los doctores.
+- **Contraseña del doctor:** durante el primer acceso, el doctor reemplaza su contraseña temporal. En los accesos posteriores no puede cambiarla directamente; envía una solicitud con motivo opcional para que el administrador establezca la nueva clave.
+- **Solicitudes de contraseña:** el doctor puede consultar el estado de la solicitud. El administrador la aprueba estableciendo la nueva contraseña o la rechaza. Después de una aprobación, el doctor puede crear otra solicitud con un motivo nuevo.
+- **Cambio de contraseña del administrador:** el administrador puede actualizar su propia clave desde su cuenta.
 - **Eliminación:** desde la interfaz se realiza una eliminación lógica, que mueve los archivos a una carpeta de papelera.
 - **Estado de salud:** frontend y backend exponen `/healthz` para las sondas de Kubernetes.
 
@@ -40,14 +42,14 @@ El diagrama muestra el camino de construcción de las imágenes, el acceso a la 
 | ----------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Frontend                | HTML, CSS, JavaScript y Nginx | Sirve una página HTML independiente por ruta, incluye control de sesión y redirige `/api/` al backend. |
 | Backend                 | Python y Flask                | API HTTP, autenticación por sesión, roles, administración de usuarios, validación, búsqueda e historias.                              |
-| Contenedores            | Docker                        | Imágenes `clinical-diagnoses-frontend:2.5` y `clinical-diagnoses-backend:2.1`.                                                        |
+| Contenedores            | Docker                        | Imágenes `clinical-diagnoses-frontend:2.8` y `clinical-diagnoses-backend:2.3`.                                                        |
 | Orquestación           | Kubernetes / kind             | Deployments, Services, sondas, recursos y namespace `clinical-diagnoses`.                                                                |
 | Persistencia            | PVC de Kubernetes             | Monta el directorio `/app/storage` del backend.                                                                                          |
 | Observabilidad opcional | Prometheus y Grafana          | Manifiestos para métricas de Kubernetes y panel del pod backend.                                                                          |
 
-La aplicación **no utiliza MySQL, MongoDB ni otra base de datos**. Los registros se guardan como archivos en `storage/`: un archivo JSON para los metadatos y un archivo `.enc` para la imagen cifrada. Las cuentas se guardan en `storage/.auth/users.json`, con hashes PBKDF2 de las contraseñas; no se guardan claves en texto plano. La clave de firma de sesión se genera localmente en `storage/.auth/session.key`. El PVC de Kubernetes se monta en `/app/storage` para conservar los registros, las cuentas y la clave entre recreaciones del pod. La eliminación lógica mueve los archivos a `trash/`, directorio que no está dentro del PVC actual.
+La aplicación **no utiliza MySQL, MongoDB ni otra base de datos**. Los registros se guardan como archivos en `storage/`: un archivo JSON para los metadatos y un archivo `.enc` para la imagen cifrada. Las cuentas se guardan en `storage/.auth/users.json`, con hashes PBKDF2 de las contraseñas; no se guardan claves en texto plano. Las solicitudes de cambio de contraseña se conservan en `storage/.auth/password_requests.json`. La clave de firma de sesión se genera localmente en `storage/.auth/session.key`. El PVC de Kubernetes se monta en `/app/storage` para conservar los registros, las cuentas y la clave entre recreaciones del pod. La eliminación lógica mueve los archivos a `trash/`, directorio que no está dentro del PVC actual.
 
-Las cuentas iniciales son `omsuburg` (Oscar Muñoz), `nfazu` (Nicole Azú), `jvvera` (José Vera) y `admin` (Administrador). Cada una recibe una contraseña temporal fuera del repositorio y debe cambiarla en su primer acceso. El admin puede crear más usuarios desde **Administrar usuarios**.
+Las cuentas iniciales son `omsuburg` (Oscar Muñoz), `nfazu` (Nicole Azú), `jvvera` (José Vera) y `admin` (Administrador). Las credenciales iniciales se entregan fuera del repositorio. En su primer inicio de sesión, el doctor cambia la contraseña temporal desde **Cambiar contraseña**. En los siguientes accesos, esa página solo muestra el formulario de solicitud: el administrador establece la nueva clave al aprobarla y se invalidan las sesiones previas del doctor. Cuando la solicitud ya fue aprobada o rechazada, el formulario queda disponible para enviar otra solicitud con un motivo nuevo. El administrador puede cambiar su propia clave desde la misma opción y gestionar solicitudes y cuentas en **Administrar usuarios**.
 
 El inicio de sesión usa una cookie firmada por Flask, `HttpOnly` y `SameSite=Strict`, con sesiones de ocho horas. Para servir la aplicación mediante HTTPS, configure `CLINICAL_DIAGNOSES_COOKIE_SECURE=1` en el backend.
 
@@ -58,11 +60,11 @@ Cada ruta entrega un documento HTML propio; no se muestran varias vistas apilada
 | Ruta | Página | Acceso |
 | --- | --- | --- |
 | `/login` | Inicio de sesión | Pública; una sesión activa redirige a la pantalla correspondiente. |
-| `/change-password` | Cambio de contraseña | Requiere sesión. También se usa al iniciar por primera vez o tras un restablecimiento. |
-| `/app` | Registro y consulta de historias | Requiere sesión y que la contraseña temporal ya haya sido cambiada. |
+| `/change-password` | Cambio o solicitud de contraseña | Requiere sesión. El doctor cambia la clave temporal en el primer acceso; después solicita el cambio al administrador. El administrador puede cambiar su propia clave. |
+| `/app` | Registro y consulta de historias | Requiere sesión activa y una cuenta habilitada para continuar. |
 | `/admin/users` | Administración de usuarios | Requiere una sesión con rol de administrador. |
 
-Tras iniciar sesión, la aplicación carga `/change-password` si la cuenta debe actualizar su clave y `/app` en caso contrario. Los enlaces y el cierre de sesión navegan a la ruta correspondiente.
+Tras iniciar sesión, cualquier cuenta con contraseña inicial pendiente va a `/change-password`. Para los doctores, esa ruta muestra únicamente el formulario de cambio de contraseña temporal mientras `must_change_password` esté activo; después muestra únicamente el formulario de solicitud. El resto de las cuentas habilitadas llega a `/app`. Los enlaces y el cierre de sesión navegan a la ruta correspondiente.
 
 ## API del backend
 
@@ -73,10 +75,14 @@ El frontend consume la API a través de Nginx. El prefijo de las rutas es `/api`
 | `POST`              | `/api/auth/login`                              | Valida usuario y contraseña e inicia una sesión.                                                                                                                                                               |
 | `GET`               | `/api/auth/me`                                 | Devuelve el usuario asociado a la sesión actual.                                                                                                                                                                |
 | `POST`              | `/api/auth/logout`                             | Cierra la sesión.                                                                                                                                                                                               |
-| `POST`              | `/api/auth/password`                           | Cambia la contraseña del usuario autenticado.                                                                                                                                                                   |
+| `POST`              | `/api/auth/password`                           | Cambia la contraseña del administrador o la temporal de un doctor en su primer acceso. Los demás cambios de doctor requieren aprobación administrativa.                                                                                                   |
+| `GET`, `POST`        | `/api/auth/password-request`                   | Consulta o crea una solicitud de cambio de contraseña; requiere sesión de doctor.                                                                                                                               |
+| `GET`                | `/api/admin/password-requests`                 | Lista solicitudes de cambio; requiere rol admin.                                                                                                                                                                |
+| `POST`               | `/api/admin/password-requests/{id}/approve`    | Aprueba una solicitud y establece la nueva contraseña del doctor; requiere rol admin.                                                                                                                         |
+| `POST`               | `/api/admin/password-requests/{id}/reject`     | Rechaza una solicitud; requiere rol admin.                                                                                                                                                                     |
 | `GET`, `POST`     | `/api/admin/users`                             | Lista usuarios o crea uno; requiere rol admin.                                                                                                                                                                   |
 | `PATCH`, `DELETE` | `/api/admin/users/{usuario}`                   | Modifica nombre, perfil o estado, o elimina una cuenta; requiere rol admin.                                                                                                                                      |
-| `POST`              | `/api/admin/users/{usuario}/password`          | Restablece la contraseña de una cuenta; requiere rol admin. La persona deberá cambiarla al ingresar.                                                                                                           |
+| `POST`              | `/api/admin/users/{usuario}/password`          | Establece una nueva contraseña para una cuenta; requiere rol admin. Las solicitudes pendientes del usuario quedan aprobadas. |
 | `POST`              | `/api/upload_record`                           | Crea una historia. Recibe `multipart/form-data` con `paciente`, `doctor`, `fecha`, `diagnostico`, `cedula` e `imagen`. Requiere sesión. En cuentas doctor, el backend usa el nombre de la cuenta. |
 | `GET`               | `/api/records`                                 | Devuelve los identificadores de las historias guardadas; requiere sesión.                                                                                                                                       |
 | `GET`               | `/api/decrypt_record/{id}`                     | Devuelve metadatos e imagen de una historia; requiere sesión.                                                                                                                                                   |
@@ -102,7 +108,7 @@ El frontend consume la API a través de Nginx. El prefijo de las rutas es `/api`
 │   ├── login.js                   # Lógica del inicio de sesión
 │   ├── change-password.js         # Lógica del cambio de contraseña
 │   ├── app.js                     # Flujo de historias clínicas
-│   ├── admin.js                   # Gestión de cuentas
+│   ├── admin.js                   # Gestión de cuentas y solicitudes de contraseña
 │   ├── styles.css                # Estilos
 │   ├── nginx.conf                 # Servidor estático y proxy de /api/
 │   └── Dockerfile                 # Imagen del frontend
@@ -128,8 +134,8 @@ El frontend consume la API a través de Nginx. El prefijo de las rutas es `/api`
 Desde la raíz del repositorio:
 
 ```bash
-docker build -t clinical-diagnoses-backend:2.1 ./backend
-docker build -t clinical-diagnoses-frontend:2.5 ./frontend
+docker build -t clinical-diagnoses-backend:2.3 ./backend
+docker build -t clinical-diagnoses-frontend:2.8 ./frontend
 ```
 
 Para consultar las imágenes locales:
@@ -151,23 +157,23 @@ docker run -d \
   --network clinical-diagnoses-network \
   --network-alias clinical-diagnoses-backend-service \
   --mount source=clinical-diagnoses-storage,target=/app/storage \
-  clinical-diagnoses-backend:2.1
+  clinical-diagnoses-backend:2.3
 
 docker run -d \
   --name clinical-diagnoses-frontend \
   --network clinical-diagnoses-network \
   -p 8080:80 \
-  clinical-diagnoses-frontend:2.5
+  clinical-diagnoses-frontend:2.8
 ```
 
 Abra [http://localhost:8080](http://localhost:8080). El volumen `clinical-diagnoses-storage` mantiene los archivos del backend entre recreaciones del contenedor. Esta modalidad es útil para una demostración sencilla; el despliegue principal descrito a continuación utiliza Kubernetes.
 
 ## Desplegar en Kubernetes con kind
 
-Los manifiestos utilizan el namespace `clinical-diagnoses`, la imagen `clinical-diagnoses-backend:2.1` y la imagen `clinical-diagnoses-frontend:2.5`. Si el clúster kind local se llama `local-dev`, cárguele las imágenes construidas:
+Los manifiestos utilizan el namespace `clinical-diagnoses`, la imagen `clinical-diagnoses-backend:2.3` y la imagen `clinical-diagnoses-frontend:2.8`. Si el clúster kind local se llama `local-dev`, cárguele las imágenes construidas:
 
 ```bash
-kind load docker-image clinical-diagnoses-backend:2.1 clinical-diagnoses-frontend:2.5 --name local-dev
+kind load docker-image clinical-diagnoses-backend:2.3 clinical-diagnoses-frontend:2.8 --name local-dev
 ```
 
 Si el clúster tiene otro nombre, reemplace `local-dev` por el nombre que muestra `kind get clusters`.
@@ -263,9 +269,9 @@ La eliminación lógica mueve los archivos a `/app/trash`, que no está montado 
 Después de modificar el código, reconstruya las imágenes, vuelva a cargarlas en kind y reinicie los Deployments para que los pods usen la nueva versión:
 
 ```bash
-docker build -t clinical-diagnoses-backend:2.1 ./backend
-docker build -t clinical-diagnoses-frontend:2.5 ./frontend
-kind load docker-image clinical-diagnoses-backend:2.1 clinical-diagnoses-frontend:2.5 --name local-dev
+docker build -t clinical-diagnoses-backend:2.3 ./backend
+docker build -t clinical-diagnoses-frontend:2.8 ./frontend
+kind load docker-image clinical-diagnoses-backend:2.3 clinical-diagnoses-frontend:2.8 --name local-dev
 kubectl rollout restart deployment/clinical-diagnoses-backend -n clinical-diagnoses
 kubectl rollout restart deployment/clinical-diagnoses-frontend -n clinical-diagnoses
 ```
@@ -314,7 +320,7 @@ Este proyecto ilustra conceptos, no implementa un sistema seguro para datos clí
 - La clave usada para proteger los metadatos y la imagen se guarda junto con los datos en el mismo archivo JSON. Por ello, la protección criptográfica es demostrativa y no ofrece confidencialidad efectiva frente a quien pueda leer los archivos.
 - El esquema de generación de bits inspirado en BB84 es una simulación educativa. No implementa un protocolo cuántico ni un intercambio seguro de claves.
 - El modo CBC utilizado para la imagen no proporciona autenticación criptográfica del contenido.
-- El cambio de contraseña no incluye segundo factor ni recuperación automática. El admin restablece cuentas entregando una contraseña temporal al usuario por un canal independiente.
+- Los doctores cambian su contraseña temporal en el primer acceso. Después, un administrador revisa cada solicitud, establece la nueva clave y la comunica por un canal independiente. El sistema no incluye segundo factor ni recuperación automática.
 - No hay copias de seguridad ni política de retención implementadas en el código.
 
 Por estas razones, use datos ficticios en presentaciones y pruebas académicas.

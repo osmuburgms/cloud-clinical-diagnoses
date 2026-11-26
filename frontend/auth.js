@@ -15,7 +15,12 @@ async function apiRequest(path, options = {}) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith("/auth/")) {
+    if (
+      response.status === 401
+      && path !== "/auth/login"
+      && path !== "/auth/logout"
+      && path !== "/auth/me"
+    ) {
       window.location.replace("/login");
     }
     throw new Error(body.error || `Error HTTP ${response.status}`);
@@ -55,7 +60,6 @@ async function requireUser({ admin = false } = {}) {
     return null;
   }
 
-  document.body.classList.remove("route-pending");
   return user;
 }
 

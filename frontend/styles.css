@@ -325,6 +325,11 @@ button:disabled {
   gap: 10px;
 }
 
+.auth-form.hidden,
+.admin-form.hidden {
+  display: none;
+}
+
 .auth-form label,
 .admin-form label,
 .user-edit-form label {
@@ -335,6 +340,7 @@ button:disabled {
 }
 
 .auth-form input,
+.auth-form textarea,
 .admin-form input,
 .admin-form select,
 .user-edit-form input,
@@ -351,12 +357,27 @@ button:disabled {
 }
 
 .auth-form input:focus,
+.auth-form textarea:focus,
 .admin-form input:focus,
 .admin-form select:focus,
 .user-edit-form input:focus,
 .user-edit-form select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(14, 116, 144, 0.24);
+}
+
+.auth-form textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+#doctorRequestTitle {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+
+#doctorPasswordRequestPanel > .section-description {
+  margin-bottom: 16px;
 }
 
 .auth-form .primary-btn,
@@ -519,6 +540,63 @@ button:disabled {
   display: grid;
   grid-template-columns: minmax(250px, 0.75fr) minmax(0, 1.25fr);
   gap: 20px;
+}
+
+.admin-requests-panel {
+  margin-top: 20px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: rgba(12, 32, 40, 0.8);
+}
+
+.admin-request-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.admin-request-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #091b22;
+}
+
+.admin-request-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.admin-request-date,
+.admin-request-reason {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.admin-request-reason {
+  color: var(--text-soft);
+}
+
+.admin-request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.admin-request-actions .primary-btn,
+.admin-request-actions .danger-btn {
+  min-height: 38px;
+  padding: 8px 11px;
+  font-size: 0.82rem;
 }
 
 .admin-form,

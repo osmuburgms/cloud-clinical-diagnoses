@@ -6,12 +6,15 @@ const createUserMessage = document.getElementById("createUserMessage");
 const adminUsersList = document.getElementById("adminUsersList");
 const adminUsersMessage = document.getElementById("adminUsersMessage");
 const adminUsersSummary = document.getElementById("adminUsersSummary");
+const passwordRequestsList = document.getElementById("passwordRequestsList");
+const passwordRequestsMessage = document.getElementById("passwordRequestsMessage");
+const passwordRequestsSummary = document.getElementById("passwordRequestsSummary");
 const resetPasswordDialog = document.getElementById("resetPasswordDialog");
 const resetPasswordForm = document.getElementById("resetPasswordForm");
 const resetPasswordInput = document.getElementById("resetPasswordInput");
 const resetPasswordHint = document.getElementById("resetPasswordHint");
 const resetPasswordMessage = document.getElementById("resetPasswordMessage");
-let resetPasswordUsername = null;
+let passwordAction = null;
 
 function appendOption(select, value, label, selected) {
   const option = document.createElement("option");
@@ -47,7 +50,9 @@ function makeAdminUserRow(user) {
   if (user.must_change_password) {
     const passwordBadge = document.createElement("span");
     passwordBadge.className = "user-badge is-pending";
-    passwordBadge.textContent = "Cambio de contraseña pendiente";
+    passwordBadge.textContent = user.role === "doctor"
+      ? "Debe solicitar una contraseña al administrador"
+      : "Cambio de contraseña pendiente";
     badges.appendChild(passwordBadge);
   }
   if (user.username === currentUser.username) {
@@ -99,7 +104,7 @@ function makeAdminUserRow(user) {
   const resetButton = document.createElement("button");
   resetButton.className = "secondary-btn";
   resetButton.type = "button";
-  resetButton.textContent = "Restablecer contraseña";
+  resetButton.textContent = "Establecer contraseña";
   resetButton.addEventListener("click", () => openResetPassword(user));
 
   actions.append(saveButton, resetButton);
@@ -146,6 +151,105 @@ async function loadAdminUsers() {
   }
 }
 
+function formatRequestDate(timestamp) {
+  if (!timestamp) return "Fecha no disponible";
+  return new Intl.DateTimeFormat("es-EC", { dateStyle: "medium", timeStyle: "short" })
+    .format(new Date(timestamp * 1000));
+}
+
+function makePasswordRequestCard(passwordRequest) {
+  const card = document.createElement("article");
+  card.className = "admin-request-card";
+
+  const heading = document.createElement("div");
+  heading.className = "admin-request-heading";
+  const identity = document.createElement("div");
+  const name = document.createElement("h4");
+  name.className = "admin-user-name";
+  name.textContent = passwordRequest.display_name;
+  const username = document.createElement("p");
+  username.className = "admin-user-username";
+  username.textContent = `@${passwordRequest.username}`;
+  identity.append(name, username);
+
+  const badge = document.createElement("span");
+  const statusLabels = {
+    pending: ["Pendiente", "is-pending"],
+    approved: ["Aprobada", "is-active"],
+    rejected: ["Rechazada", "is-inactive"],
+  };
+  const [statusLabel, statusClass] = statusLabels[passwordRequest.status] || ["Desconocido", "is-inactive"];
+  badge.className = `user-badge ${statusClass}`;
+  badge.textContent = statusLabel;
+  heading.append(identity, badge);
+  card.appendChild(heading);
+
+  const submitted = document.createElement("p");
+  submitted.className = "admin-request-date";
+  submitted.textContent = `Enviada: ${formatRequestDate(passwordRequest.created_at)}`;
+  card.appendChild(submitted);
+
+  const reason = document.createElement("p");
+  reason.className = "admin-request-reason";
+  reason.textContent = passwordRequest.reason || "El doctor no indicó un motivo.";
+  card.appendChild(reason);
+
+  if (passwordRequest.status !== "pending") {
+    const resolution = document.createElement("p");
+    resolution.className = "admin-request-date";
+    const action = passwordRequest.status === "approved" ? "Aprobada" : "Rechazada";
+    resolution.textContent = `${action} por ${passwordRequest.reviewed_by || "administrador"} · ${formatRequestDate(passwordRequest.reviewed_at)}`;
+    card.appendChild(resolution);
+    if (passwordRequest.resolution_note) {
+      const note = document.createElement("p");
+      note.className = "admin-request-reason";
+      note.textContent = passwordRequest.resolution_note;
+      card.appendChild(note);
+    }
+    return card;
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "admin-request-actions";
+  const approveButton = document.createElement("button");
+  approveButton.className = "primary-btn";
+  approveButton.type = "button";
+  approveButton.textContent = "Aprobar y establecer contraseña";
+  approveButton.addEventListener("click", () => openApprovalPassword(passwordRequest));
+  const rejectButton = document.createElement("button");
+  rejectButton.className = "danger-btn";
+  rejectButton.type = "button";
+  rejectButton.textContent = "Rechazar solicitud";
+  rejectButton.addEventListener("click", () => rejectPasswordRequest(passwordRequest));
+  actions.append(approveButton, rejectButton);
+  card.appendChild(actions);
+  return card;
+}
+
+async function loadPasswordRequests() {
+  setMessage(passwordRequestsMessage, "Cargando solicitudes…", "info");
+  passwordRequestsSummary.textContent = "Cargando…";
+  passwordRequestsList.replaceChildren();
+  try {
+    const data = await apiRequest("/admin/password-requests");
+    if (!Array.isArray(data.requests)) throw new Error("La respuesta del servidor no incluye las solicitudes esperadas.");
+    const pendingCount = data.requests.filter((item) => item.status === "pending").length;
+    passwordRequestsSummary.textContent = `${pendingCount} pendientes · ${data.requests.length} en total`;
+    setMessage(passwordRequestsMessage, "");
+    if (!data.requests.length) {
+      const emptyState = document.createElement("p");
+      emptyState.className = "admin-empty-state";
+      emptyState.textContent = "Todavía no hay solicitudes de cambio de contraseña.";
+      passwordRequestsList.appendChild(emptyState);
+      return;
+    }
+    for (const item of data.requests) passwordRequestsList.appendChild(makePasswordRequestCard(item));
+  } catch (error) {
+    passwordRequestsSummary.textContent = "No disponible";
+    setMessage(passwordRequestsMessage, error.message || "No se pudieron cargar las solicitudes.");
+  }
+}
+
 createUserForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   setMessage(createUserMessage, "");
@@ -156,7 +260,7 @@ createUserForm.addEventListener("submit", async (event) => {
       body: JSON.stringify(Object.fromEntries(values.entries())),
     });
     createUserForm.reset();
-    setMessage(createUserMessage, "Cuenta creada. La persona deberá cambiar la contraseña al entrar.", "success");
+    setMessage(createUserMessage, "Cuenta creada. La contraseña de un doctor solo podrá establecerla un administrador.", "success");
     await loadAdminUsers();
   } catch (error) {
     setMessage(createUserMessage, error.message || "No se pudo crear la cuenta.");
@@ -184,12 +288,43 @@ async function updateUser(event, form) {
 }
 
 function openResetPassword(user) {
-  resetPasswordUsername = user.username;
+  passwordAction = { type: "reset", username: user.username };
   resetPasswordForm.reset();
   setMessage(resetPasswordMessage, "");
-  resetPasswordHint.textContent = `Define una contraseña temporal para ${user.display_name} (@${user.username}).`;
+  document.getElementById("resetPasswordTitle").textContent = "Establecer contraseña";
+  document.getElementById("confirmResetPassword").textContent = "Guardar contraseña";
+  resetPasswordHint.textContent = `Establece la nueva contraseña de ${user.display_name} (@${user.username}).`;
   resetPasswordDialog.showModal();
   resetPasswordInput.focus();
+}
+
+function openApprovalPassword(passwordRequest) {
+  passwordAction = {
+    type: "approve-request",
+    requestId: passwordRequest.request_id,
+    username: passwordRequest.username,
+  };
+  resetPasswordForm.reset();
+  setMessage(resetPasswordMessage, "");
+  document.getElementById("resetPasswordTitle").textContent = "Aprobar solicitud";
+  document.getElementById("confirmResetPassword").textContent = "Aprobar y guardar";
+  resetPasswordHint.textContent = `Aprueba la solicitud de ${passwordRequest.display_name} (@${passwordRequest.username}) y establece su contraseña.`;
+  resetPasswordDialog.showModal();
+  resetPasswordInput.focus();
+}
+
+async function rejectPasswordRequest(passwordRequest) {
+  if (!window.confirm(`¿Rechazar la solicitud de cambio de contraseña de ${passwordRequest.display_name}?`)) return;
+  try {
+    await apiRequest(`/admin/password-requests/${encodeURIComponent(passwordRequest.request_id)}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note: "Solicitud rechazada por el administrador." }),
+    });
+    await loadPasswordRequests();
+    setMessage(passwordRequestsMessage, `Solicitud de @${passwordRequest.username} rechazada.`, "success");
+  } catch (error) {
+    setMessage(passwordRequestsMessage, error.message || "No se pudo rechazar la solicitud.");
+  }
 }
 
 document.getElementById("cancelResetPassword").addEventListener("click", () => resetPasswordDialog.close());
@@ -199,21 +334,32 @@ resetPasswordDialog.addEventListener("click", (event) => {
 
 resetPasswordForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!resetPasswordUsername) return;
+  if (!passwordAction) return;
   const confirmButton = document.getElementById("confirmResetPassword");
   confirmButton.disabled = true;
   try {
-    await apiRequest(`/admin/users/${encodeURIComponent(resetPasswordUsername)}/password`, {
-      method: "POST",
-      body: JSON.stringify({ password: resetPasswordInput.value }),
-    });
-    const username = resetPasswordUsername;
-    resetPasswordUsername = null;
+    const action = passwordAction;
+    if (action.type === "approve-request") {
+      await apiRequest(`/admin/password-requests/${encodeURIComponent(action.requestId)}/approve`, {
+        method: "POST",
+        body: JSON.stringify({ new_password: resetPasswordInput.value }),
+      });
+    } else {
+      await apiRequest(`/admin/users/${encodeURIComponent(action.username)}/password`, {
+        method: "POST",
+        body: JSON.stringify({ password: resetPasswordInput.value }),
+      });
+    }
+    passwordAction = null;
     resetPasswordDialog.close();
-    await loadAdminUsers();
-    setMessage(adminUsersMessage, `Contraseña restablecida para ${username}. Se solicitará cambiarla al ingresar.`, "success");
+    await Promise.all([loadAdminUsers(), loadPasswordRequests()]);
+    if (action.type === "approve-request") {
+      setMessage(passwordRequestsMessage, `Solicitud de @${action.username} aprobada; contraseña establecida. Comunícala al doctor por un canal seguro.`, "success");
+    } else {
+      setMessage(adminUsersMessage, `Contraseña establecida para @${action.username}.`, "success");
+    }
   } catch (error) {
-    setMessage(resetPasswordMessage, error.message || "No se pudo restablecer la contraseña.");
+    setMessage(resetPasswordMessage, error.message || "No se pudo establecer la contraseña.");
   } finally {
     confirmButton.disabled = false;
   }
@@ -236,7 +382,8 @@ async function initialize() {
   document.getElementById("currentUserName").textContent = currentUser.display_name;
   document.getElementById("currentUserRole").textContent = "Administrador";
   document.getElementById("currentUserUsername").textContent = `@${currentUser.username}`;
-  await loadAdminUsers();
+  document.body.classList.remove("route-pending");
+  await Promise.all([loadAdminUsers(), loadPasswordRequests()]);
 }
 
 initialize();

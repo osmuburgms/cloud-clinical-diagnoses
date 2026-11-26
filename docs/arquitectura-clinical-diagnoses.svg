@@ -277,11 +277,11 @@
    x="952"
    y="224"
    class="mono"
-   id="text20">clinical-diagnoses-frontend:2.5</text><text
+   id="text20">clinical-diagnoses-frontend:2.8</text><text
    x="952"
    y="250"
    class="mono"
-   id="text21">clinical-diagnoses-backend:2.1</text><text
+   id="text21">clinical-diagnoses-backend:2.3</text><text
    x="899"
    y="275"
    class="tiny"
@@ -550,7 +550,7 @@
    x="630"
    y="602"
    class="mono"
-   id="text53">clinical-diagnoses-frontend:2.5</text><path
+   id="text53">clinical-diagnoses-frontend:2.8</text><path
    d="M 630,619 H 894"
    stroke="#294a54"
    id="path53" /><text
@@ -697,7 +697,7 @@
    x="1287"
    y="550"
    class="mono"
-   id="text69">clinical-diagnoses-backend:2.1</text><text
+   id="text69">clinical-diagnoses-backend:2.3</text><text
    x="1239"
    y="581"
    class="small"

@@ -245,6 +245,7 @@ async function initialize() {
   const isDoctor = currentUser.role === "doctor";
   doctorInput.readOnly = isDoctor;
   doctorInput.value = isDoctor ? currentUser.display_name : "";
+  document.body.classList.remove("route-pending");
   await loadAllRecords();
 }
 

@@ -26,6 +26,7 @@ os.makedirs(TRASH_DIR, exist_ok=True)
 
 AUTH_DIR = os.path.join(STORAGE_DIR, ".auth")
 USERS_FILE = os.path.join(AUTH_DIR, "users.json")
+PASSWORD_REQUESTS_FILE = os.path.join(AUTH_DIR, "password_requests.json")
 SESSION_KEY_FILE = os.path.join(AUTH_DIR, "session.key")
 USERS_LOCK = threading.RLock()
 PASSWORD_HASH_ITERATIONS = 600_000
@@ -137,6 +138,40 @@ def initialize_users():
             save_users(INITIAL_USERS)
 
 
+def load_password_requests():
+    with USERS_LOCK:
+        try:
+            with open(PASSWORD_REQUESTS_FILE, "r", encoding="utf-8") as requests_file:
+                data = json.load(requests_file)
+        except FileNotFoundError:
+            return []
+        if not isinstance(data, list):
+            raise ValueError("El archivo local de solicitudes de contraseña tiene un formato inválido")
+        return data
+
+
+def save_password_requests(password_requests):
+    with USERS_LOCK:
+        os.makedirs(AUTH_DIR, mode=0o700, exist_ok=True)
+        file_descriptor, temporary_path = tempfile.mkstemp(prefix=".password-requests-", suffix=".tmp", dir=AUTH_DIR)
+        try:
+            with os.fdopen(file_descriptor, "w", encoding="utf-8") as requests_file:
+                json.dump(password_requests, requests_file, ensure_ascii=False, indent=2)
+                requests_file.flush()
+                os.fsync(requests_file.fileno())
+            os.chmod(temporary_path, 0o600)
+            os.replace(temporary_path, PASSWORD_REQUESTS_FILE)
+        finally:
+            if os.path.exists(temporary_path):
+                os.remove(temporary_path)
+
+
+def initialize_password_requests():
+    with USERS_LOCK:
+        if not os.path.exists(PASSWORD_REQUESTS_FILE):
+            save_password_requests([])
+
+
 def hash_password(password):
     salt = secrets.token_hex(16)
     derived = hashlib.pbkdf2_hmac(
@@ -169,6 +204,20 @@ def public_user(user):
     }
 
 
+def public_password_request(password_request):
+    return {
+        "request_id": password_request["request_id"],
+        "username": password_request["username"],
+        "display_name": password_request["display_name"],
+        "reason": password_request.get("reason", ""),
+        "status": password_request["status"],
+        "created_at": password_request["created_at"],
+        "reviewed_at": password_request.get("reviewed_at"),
+        "reviewed_by": password_request.get("reviewed_by"),
+        "resolution_note": password_request.get("resolution_note", ""),
+    }
+
+
 def find_user(users, username):
     return next((user for user in users if user.get("username") == username), None)
 
@@ -180,10 +229,20 @@ def login_required(handler):
         if not username:
             return jsonify({"error": "Inicia sesión para continuar"}), 401
         user = find_user(load_users(), username)
-        if not user or not user.get("active"):
+        if (
+            not user
+            or not user.get("active")
+            or session.get("auth_version", 0) != user.get("auth_version", 0)
+        ):
             session.clear()
             return jsonify({"error": "La sesión ya no es válida"}), 401
-        if user.get("must_change_password") and handler.__name__ not in ("current_session", "change_password"):
+        allowed_during_password_setup = {
+            "current_session",
+            "change_password",
+            "my_password_change_request",
+            "create_password_change_request",
+        }
+        if user.get("must_change_password") and handler.__name__ not in allowed_during_password_setup:
             return jsonify({"error": "Debes cambiar la contraseña temporal antes de continuar"}), 403
         g.current_user = user
         return handler(*args, **kwargs)
@@ -201,6 +260,7 @@ def admin_required(handler):
 
 
 initialize_users()
+initialize_password_requests()
 
 # ---------- utilidades demo (NO usar en prod tal cual) ----------
 def xor_encrypt(data: str, key: str) -> str:
@@ -250,6 +310,7 @@ def login():
     session.clear()
     session.permanent = True
     session["username"] = user["username"]
+    session["auth_version"] = user.get("auth_version", 0)
     return jsonify({"user": public_user(user)}), 200
 
 
@@ -283,7 +344,14 @@ def change_password():
     with USERS_LOCK:
         users = load_users()
         user = find_user(users, g.current_user["username"])
-        if not user or not verify_password(current_password, user.get("password_hash", "")):
+        if not user or not user.get("active"):
+            session.clear()
+            return jsonify({"error": "La sesión ya no es válida"}), 401
+        if user.get("role") != "admin" and not (
+            user.get("role") == "doctor" and user.get("must_change_password")
+        ):
+            return jsonify({"error": "Los doctores solo pueden cambiar la contraseña temporal durante el primer acceso; después deben solicitarlo al administrador"}), 403
+        if not verify_password(current_password, user.get("password_hash", "")):
             return jsonify({"error": "La contraseña actual no es correcta"}), 400
         if verify_password(new_password, user["password_hash"]):
             return jsonify({"error": "La nueva contraseña debe ser distinta a la actual"}), 400
@@ -292,6 +360,129 @@ def change_password():
         save_users(users)
 
     return jsonify({"user": public_user(user)}), 200
+
+
+@app.route("/api/auth/password-request", methods=["GET"])
+@login_required
+def my_password_change_request():
+    if g.current_user.get("role") != "doctor":
+        return jsonify({"error": "Solo los doctores pueden enviar solicitudes de cambio de contraseña"}), 403
+    requests_for_user = [
+        item for item in load_password_requests()
+        if item.get("username") == g.current_user["username"]
+    ]
+    requests_for_user.sort(key=lambda item: item.get("created_at", 0), reverse=True)
+    latest = public_password_request(requests_for_user[0]) if requests_for_user else None
+    return jsonify({"request": latest}), 200
+
+
+@app.route("/api/auth/password-request", methods=["POST"])
+@login_required
+def create_password_change_request():
+    if g.current_user.get("role") != "doctor":
+        return jsonify({"error": "Solo los doctores pueden enviar solicitudes de cambio de contraseña"}), 403
+
+    payload = request.get_json(silent=True) or {}
+    reason = payload.get("reason", "")
+    if not isinstance(reason, str) or len(reason.strip()) > 500:
+        return jsonify({"error": "El motivo debe tener como máximo 500 caracteres"}), 400
+
+    with USERS_LOCK:
+        password_requests = load_password_requests()
+        existing = next((
+            item for item in password_requests
+            if item.get("username") == g.current_user["username"] and item.get("status") == "pending"
+        ), None)
+        if existing:
+            return jsonify({"error": "Ya tienes una solicitud pendiente de revisión"}), 409
+
+        password_request = {
+            "request_id": secrets.token_hex(12),
+            "username": g.current_user["username"],
+            "display_name": g.current_user["display_name"],
+            "reason": reason.strip(),
+            "status": "pending",
+            "created_at": int(time.time()),
+            "reviewed_at": None,
+            "reviewed_by": None,
+            "resolution_note": "",
+        }
+        password_requests.append(password_request)
+        save_password_requests(password_requests)
+
+    return jsonify({"request": public_password_request(password_request)}), 201
+
+
+@app.route("/api/admin/password-requests", methods=["GET"])
+@admin_required
+def list_password_change_requests():
+    password_requests = load_password_requests()
+    password_requests.sort(
+        key=lambda item: (item.get("status") != "pending", -item.get("created_at", 0))
+    )
+    return jsonify({"requests": [public_password_request(item) for item in password_requests]}), 200
+
+
+@app.route("/api/admin/password-requests/<request_id>/approve", methods=["POST"])
+@admin_required
+def approve_password_change_request(request_id):
+    payload = request.get_json(silent=True) or {}
+    new_password = payload.get("new_password", "")
+    if not isinstance(new_password, str) or len(new_password) < MIN_PASSWORD_LENGTH or len(new_password) > 256:
+        return jsonify({"error": f"La nueva contraseña debe tener entre {MIN_PASSWORD_LENGTH} y 256 caracteres"}), 400
+
+    with USERS_LOCK:
+        password_requests = load_password_requests()
+        password_request = next((item for item in password_requests if item.get("request_id") == request_id), None)
+        if not password_request:
+            return jsonify({"error": "Solicitud no encontrada"}), 404
+        if password_request.get("status") != "pending":
+            return jsonify({"error": "La solicitud ya fue revisada"}), 409
+
+        users = load_users()
+        user = find_user(users, password_request["username"])
+        if not user or not user.get("active") or user.get("role") != "doctor":
+            return jsonify({"error": "La cuenta del doctor no existe o está desactivada"}), 409
+
+        user["password_hash"] = hash_password(new_password)
+        user["must_change_password"] = False
+        user["auth_version"] = user.get("auth_version", 0) + 1
+        password_request["status"] = "approved"
+        password_request["reviewed_at"] = int(time.time())
+        password_request["reviewed_by"] = g.current_user["username"]
+        password_request["resolution_note"] = "El administrador estableció una nueva contraseña."
+        save_users(users)
+        save_password_requests(password_requests)
+
+    return jsonify({
+        "request": public_password_request(password_request),
+        "user": public_user(user),
+    }), 200
+
+
+@app.route("/api/admin/password-requests/<request_id>/reject", methods=["POST"])
+@admin_required
+def reject_password_change_request(request_id):
+    payload = request.get_json(silent=True) or {}
+    note = payload.get("note", "")
+    if not isinstance(note, str) or len(note.strip()) > 500:
+        return jsonify({"error": "La nota debe tener como máximo 500 caracteres"}), 400
+
+    with USERS_LOCK:
+        password_requests = load_password_requests()
+        password_request = next((item for item in password_requests if item.get("request_id") == request_id), None)
+        if not password_request:
+            return jsonify({"error": "Solicitud no encontrada"}), 404
+        if password_request.get("status") != "pending":
+            return jsonify({"error": "La solicitud ya fue revisada"}), 409
+
+        password_request["status"] = "rejected"
+        password_request["reviewed_at"] = int(time.time())
+        password_request["reviewed_by"] = g.current_user["username"]
+        password_request["resolution_note"] = note.strip()
+        save_password_requests(password_requests)
+
+    return jsonify({"request": public_password_request(password_request)}), 200
 
 
 @app.route("/api/admin/users", methods=["GET"])
@@ -318,7 +509,7 @@ def create_user():
     if role not in ("doctor", "admin"):
         return jsonify({"error": "El perfil debe ser doctor o administrador"}), 400
     if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH or len(password) > 256:
-        return jsonify({"error": f"La contraseña temporal debe tener entre {MIN_PASSWORD_LENGTH} y 256 caracteres"}), 400
+        return jsonify({"error": f"La contraseña inicial debe tener entre {MIN_PASSWORD_LENGTH} y 256 caracteres"}), 400
 
     with USERS_LOCK:
         users = load_users()
@@ -330,6 +521,7 @@ def create_user():
             "role": role,
             "active": True,
             "must_change_password": True,
+            "auth_version": 0,
             "password_hash": hash_password(password),
         }
         users.append(user)
@@ -378,7 +570,7 @@ def reset_user_password(username):
     payload = request.get_json(silent=True) or {}
     password = payload.get("password", "")
     if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH or len(password) > 256:
-        return jsonify({"error": f"La contraseña temporal debe tener entre {MIN_PASSWORD_LENGTH} y 256 caracteres"}), 400
+        return jsonify({"error": f"La nueva contraseña debe tener entre {MIN_PASSWORD_LENGTH} y 256 caracteres"}), 400
 
     with USERS_LOCK:
         users = load_users()
@@ -386,8 +578,23 @@ def reset_user_password(username):
         if not user:
             return jsonify({"error": "Usuario no encontrado"}), 404
         user["password_hash"] = hash_password(password)
-        user["must_change_password"] = True
+        user["must_change_password"] = False
+        user["auth_version"] = user.get("auth_version", 0) + 1
+        if user["username"] == g.current_user["username"]:
+            session["auth_version"] = user["auth_version"]
         save_users(users)
+
+        password_requests = load_password_requests()
+        resolved_requests = False
+        for password_request in password_requests:
+            if password_request.get("username") == user["username"] and password_request.get("status") == "pending":
+                password_request["status"] = "approved"
+                password_request["reviewed_at"] = int(time.time())
+                password_request["reviewed_by"] = g.current_user["username"]
+                password_request["resolution_note"] = "El administrador estableció una nueva contraseña."
+                resolved_requests = True
+        if resolved_requests:
+            save_password_requests(password_requests)
     return jsonify({"user": public_user(user)}), 200
 
 
@@ -406,6 +613,18 @@ def delete_user(username):
         if not any(item.get("role") == "admin" and item.get("active") for item in remaining):
             return jsonify({"error": "Debe permanecer al menos un administrador activo"}), 400
         save_users(remaining)
+        if user.get("role") == "doctor":
+            password_requests = load_password_requests()
+            has_updates = False
+            for password_request in password_requests:
+                if password_request.get("username") == username and password_request.get("status") == "pending":
+                    password_request["status"] = "rejected"
+                    password_request["reviewed_at"] = int(time.time())
+                    password_request["reviewed_by"] = g.current_user["username"]
+                    password_request["resolution_note"] = "La cuenta del doctor fue eliminada."
+                    has_updates = True
+            if has_updates:
+                save_password_requests(password_requests)
     return jsonify({"status": "deleted", "username": username}), 200
 
 # ---------- helpers ----------
