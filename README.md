@@ -36,14 +36,14 @@ El diagrama muestra el camino de construcción de las imágenes, el acceso a la 
 
 ![Diagrama detallado de la arquitectura de Clinical-Diagnoses](docs/arquitectura-clinical-diagnoses.svg)
 
-| Componente | Tecnología | Responsabilidad |
-|---|---|---|
-| Frontend | HTML, CSS, JavaScript y Nginx | Formulario, búsqueda, tarjetas de resultados y detalle de historias. Nginx sirve los recursos estáticos y redirige `/api/` al backend. |
-| Backend | Python y Flask | API HTTP, autenticación por sesión, roles, administración de usuarios, validación, búsqueda e historias. |
-| Contenedores | Docker | Imágenes `clinical-diagnoses-frontend:2.2` y `clinical-diagnoses-backend:2.1`. |
-| Orquestación | Kubernetes / kind | Deployments, Services, sondas, recursos y namespace `clinical-diagnoses`. |
-| Persistencia | PVC de Kubernetes | Monta el directorio `/app/storage` del backend. |
-| Observabilidad opcional | Prometheus y Grafana | Manifiestos para métricas de Kubernetes y panel del pod backend. |
+| Componente              | Tecnología                   | Responsabilidad                                                                                                                            |
+| ----------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Frontend                | HTML, CSS, JavaScript y Nginx | Formulario, búsqueda, tarjetas de resultados y detalle de historias. Nginx sirve los recursos estáticos y redirige `/api/` al backend. |
+| Backend                 | Python y Flask                | API HTTP, autenticación por sesión, roles, administración de usuarios, validación, búsqueda e historias.                              |
+| Contenedores            | Docker                        | Imágenes `clinical-diagnoses-frontend:2.2` y `clinical-diagnoses-backend:2.1`.                                                        |
+| Orquestación           | Kubernetes / kind             | Deployments, Services, sondas, recursos y namespace `clinical-diagnoses`.                                                                |
+| Persistencia            | PVC de Kubernetes             | Monta el directorio `/app/storage` del backend.                                                                                          |
+| Observabilidad opcional | Prometheus y Grafana          | Manifiestos para métricas de Kubernetes y panel del pod backend.                                                                          |
 
 La aplicación **no utiliza MySQL, MongoDB ni otra base de datos**. Los registros se guardan como archivos en `storage/`: un archivo JSON para los metadatos y un archivo `.enc` para la imagen cifrada. Las cuentas se guardan en `storage/.auth/users.json`, con hashes PBKDF2 de las contraseñas; no se guardan claves en texto plano. La clave de firma de sesión se genera localmente en `storage/.auth/session.key`. El PVC de Kubernetes se monta en `/app/storage` para conservar los registros, las cuentas y la clave entre recreaciones del pod. La eliminación lógica mueve los archivos a `trash/`, directorio que no está dentro del PVC actual.
 
@@ -55,22 +55,22 @@ El inicio de sesión usa una cookie firmada por Flask, `HttpOnly` y `SameSite=St
 
 El frontend consume la API a través de Nginx. El prefijo de las rutas es `/api`.
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `POST` | `/api/auth/login` | Valida usuario y contraseña e inicia una sesión. |
-| `GET` | `/api/auth/me` | Devuelve el usuario asociado a la sesión actual. |
-| `POST` | `/api/auth/logout` | Cierra la sesión. |
-| `POST` | `/api/auth/password` | Cambia la contraseña del usuario autenticado. |
-| `GET`, `POST` | `/api/admin/users` | Lista usuarios o crea uno; requiere rol admin. |
-| `PATCH`, `DELETE` | `/api/admin/users/{usuario}` | Modifica nombre, perfil o estado, o elimina una cuenta; requiere rol admin. |
-| `POST` | `/api/admin/users/{usuario}/password` | Restablece la contraseña de una cuenta; requiere rol admin. La persona deberá cambiarla al ingresar. |
-| `POST` | `/api/upload_record` | Crea una historia. Recibe `multipart/form-data` con `paciente`, `doctor`, `fecha`, `diagnostico`, `cedula` e `imagen`. Requiere sesión. En cuentas doctor, el backend usa el nombre de la cuenta. |
-| `GET` | `/api/records` | Devuelve los identificadores de las historias guardadas; requiere sesión. |
-| `GET` | `/api/decrypt_record/{id}` | Devuelve metadatos e imagen de una historia; requiere sesión. |
-| `GET` | `/api/search?type={campo}&q={texto}&limit={n}` | Busca por `cedula`, `paciente` o `doctor`; requiere sesión. El backend limita el resultado a un máximo de 500 registros. |
-| `DELETE` | `/api/record/{id}` | Mueve la historia a la papelera; requiere sesión. |
-| `DELETE` | `/api/record/{id}?hard=1` | Elimina permanentemente los archivos de esa historia; requiere rol admin. |
-| `GET` | `/healthz` | Endpoint de salud del backend. |
+| Método               | Ruta                                             | Descripción                                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`              | `/api/auth/login`                              | Valida usuario y contraseña e inicia una sesión.                                                                                                                                                               |
+| `GET`               | `/api/auth/me`                                 | Devuelve el usuario asociado a la sesión actual.                                                                                                                                                                |
+| `POST`              | `/api/auth/logout`                             | Cierra la sesión.                                                                                                                                                                                               |
+| `POST`              | `/api/auth/password`                           | Cambia la contraseña del usuario autenticado.                                                                                                                                                                   |
+| `GET`, `POST`     | `/api/admin/users`                             | Lista usuarios o crea uno; requiere rol admin.                                                                                                                                                                   |
+| `PATCH`, `DELETE` | `/api/admin/users/{usuario}`                   | Modifica nombre, perfil o estado, o elimina una cuenta; requiere rol admin.                                                                                                                                      |
+| `POST`              | `/api/admin/users/{usuario}/password`          | Restablece la contraseña de una cuenta; requiere rol admin. La persona deberá cambiarla al ingresar.                                                                                                           |
+| `POST`              | `/api/upload_record`                           | Crea una historia. Recibe `multipart/form-data` con `paciente`, `doctor`, `fecha`, `diagnostico`, `cedula` e `imagen`. Requiere sesión. En cuentas doctor, el backend usa el nombre de la cuenta. |
+| `GET`               | `/api/records`                                 | Devuelve los identificadores de las historias guardadas; requiere sesión.                                                                                                                                       |
+| `GET`               | `/api/decrypt_record/{id}`                     | Devuelve metadatos e imagen de una historia; requiere sesión.                                                                                                                                                   |
+| `GET`               | `/api/search?type={campo}&q={texto}&limit={n}` | Busca por `cedula`, `paciente` o `doctor`; requiere sesión. El backend limita el resultado a un máximo de 500 registros.                                                                                 |
+| `DELETE`            | `/api/record/{id}`                             | Mueve la historia a la papelera; requiere sesión.                                                                                                                                                               |
+| `DELETE`            | `/api/record/{id}?hard=1`                      | Elimina permanentemente los archivos de esa historia; requiere rol admin.                                                                                                                                        |
+| `GET`               | `/healthz`                                     | Endpoint de salud del backend.                                                                                                                                                                                   |
 
 ## Estructura del repositorio
 
@@ -140,7 +140,7 @@ docker run -d \
   clinical-diagnoses-frontend:2.2
 ```
 
-Abra <http://localhost:8080>. El volumen `clinical-diagnoses-storage` mantiene los archivos del backend entre recreaciones del contenedor. Esta modalidad es útil para una demostración sencilla; el despliegue principal descrito a continuación utiliza Kubernetes.
+Abra [http://localhost:8080](http://localhost:8080). El volumen `clinical-diagnoses-storage` mantiene los archivos del backend entre recreaciones del contenedor. Esta modalidad es útil para una demostración sencilla; el despliegue principal descrito a continuación utiliza Kubernetes.
 
 ## Desplegar en Kubernetes con kind
 
@@ -177,7 +177,7 @@ Para acceder a la interfaz de forma local, abra un túnel con `kubectl port-forw
 kubectl port-forward -n clinical-diagnoses service/clinical-diagnoses-frontend-service 8080:80
 ```
 
-Con el túnel activo, visite <http://localhost:8080>. El Service del frontend es de tipo `LoadBalancer`; en kind normalmente no recibe una IP externa, por lo que el reenvío de puertos es una forma directa de acceder a la aplicación.
+Con el túnel activo, visite [http://localhost:8080](http://localhost:8080). El Service del frontend es de tipo `LoadBalancer`; en kind normalmente no recibe una IP externa, por lo que el reenvío de puertos es una forma directa de acceder a la aplicación.
 
 ### Actualizar las imágenes durante el desarrollo
 
@@ -223,7 +223,7 @@ El dashboard de Grafana consulta métricas de CPU, memoria y reinicios de pods e
 kubectl port-forward -n monitoring service/grafana 3000:3000
 ```
 
-Visite <http://localhost:3000>. El manifiesto habilita acceso anónimo con rol de solo lectura, configuración adecuada únicamente para una demostración local.
+Visite [http://localhost:3000](http://localhost:3000). El manifiesto habilita acceso anónimo con rol de solo lectura, configuración adecuada únicamente para una demostración local.
 
 ## Seguridad y limitaciones
 
@@ -242,4 +242,4 @@ Por estas razones, use datos ficticios en presentaciones y pruebas académicas.
 
 ## Licencia y uso
 
-Repositorio de trabajo académico para la materia **Sistemas en la Nube**. Añada aquí los datos de autoría, institución y licencia si el curso o la distribución del proyecto los requiere.
+Repositorio de trabajo académico para la materia **Sistemas en la Nube**.
