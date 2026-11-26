@@ -38,9 +38,9 @@ El diagrama muestra el camino de construcción de las imágenes, el acceso a la 
 
 | Componente              | Tecnología                   | Responsabilidad                                                                                                                            |
 | ----------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Frontend                | HTML, CSS, JavaScript y Nginx | Formulario, búsqueda, tarjetas de resultados y detalle de historias. Nginx sirve los recursos estáticos y redirige `/api/` al backend. |
+| Frontend                | HTML, CSS, JavaScript y Nginx | Sirve una página HTML independiente por ruta, incluye control de sesión y redirige `/api/` al backend. |
 | Backend                 | Python y Flask                | API HTTP, autenticación por sesión, roles, administración de usuarios, validación, búsqueda e historias.                              |
-| Contenedores            | Docker                        | Imágenes `clinical-diagnoses-frontend:2.2` y `clinical-diagnoses-backend:2.1`.                                                        |
+| Contenedores            | Docker                        | Imágenes `clinical-diagnoses-frontend:2.5` y `clinical-diagnoses-backend:2.1`.                                                        |
 | Orquestación           | Kubernetes / kind             | Deployments, Services, sondas, recursos y namespace `clinical-diagnoses`.                                                                |
 | Persistencia            | PVC de Kubernetes             | Monta el directorio `/app/storage` del backend.                                                                                          |
 | Observabilidad opcional | Prometheus y Grafana          | Manifiestos para métricas de Kubernetes y panel del pod backend.                                                                          |
@@ -50,6 +50,19 @@ La aplicación **no utiliza MySQL, MongoDB ni otra base de datos**. Los registro
 Las cuentas iniciales son `omsuburg` (Oscar Muñoz), `nfazu` (Nicole Azú), `jvvera` (José Vera) y `admin` (Administrador). Cada una recibe una contraseña temporal fuera del repositorio y debe cambiarla en su primer acceso. El admin puede crear más usuarios desde **Administrar usuarios**.
 
 El inicio de sesión usa una cookie firmada por Flask, `HttpOnly` y `SameSite=Strict`, con sesiones de ocho horas. Para servir la aplicación mediante HTTPS, configure `CLINICAL_DIAGNOSES_COOKIE_SECURE=1` en el backend.
+
+## Rutas de la interfaz
+
+Cada ruta entrega un documento HTML propio; no se muestran varias vistas apiladas en una misma página. Nginx redirige `/` a `/login` y conserva la URL solicitada en la barra del navegador.
+
+| Ruta | Página | Acceso |
+| --- | --- | --- |
+| `/login` | Inicio de sesión | Pública; una sesión activa redirige a la pantalla correspondiente. |
+| `/change-password` | Cambio de contraseña | Requiere sesión. También se usa al iniciar por primera vez o tras un restablecimiento. |
+| `/app` | Registro y consulta de historias | Requiere sesión y que la contraseña temporal ya haya sido cambiada. |
+| `/admin/users` | Administración de usuarios | Requiere una sesión con rol de administrador. |
+
+Tras iniciar sesión, la aplicación carga `/change-password` si la cuenta debe actualizar su clave y `/app` en caso contrario. Los enlaces y el cierre de sesión navegan a la ruta correspondiente.
 
 ## API del backend
 
@@ -81,8 +94,15 @@ El frontend consume la API a través de Nginx. El prefijo de las rutas es `/api`
 │   ├── requirements.txt           # Dependencias Python
 │   └── Dockerfile                  # Imagen del backend
 ├── frontend/
-│   ├── index.html                 # Login, interfaz y administración
-│   ├── app.js                     # Sesión, formularios, usuarios y llamadas a la API
+│   ├── login.html                 # Inicio de sesión
+│   ├── change-password.html       # Cambio de contraseña
+│   ├── app.html                   # Registro, búsqueda y consulta
+│   ├── admin-users.html           # Administración de usuarios
+│   ├── auth.js                    # Sesión y control de acceso a rutas
+│   ├── login.js                   # Lógica del inicio de sesión
+│   ├── change-password.js         # Lógica del cambio de contraseña
+│   ├── app.js                     # Flujo de historias clínicas
+│   ├── admin.js                   # Gestión de cuentas
 │   ├── styles.css                # Estilos
 │   ├── nginx.conf                 # Servidor estático y proxy de /api/
 │   └── Dockerfile                 # Imagen del frontend
@@ -109,7 +129,7 @@ Desde la raíz del repositorio:
 
 ```bash
 docker build -t clinical-diagnoses-backend:2.1 ./backend
-docker build -t clinical-diagnoses-frontend:2.2 ./frontend
+docker build -t clinical-diagnoses-frontend:2.5 ./frontend
 ```
 
 Para consultar las imágenes locales:
@@ -137,17 +157,17 @@ docker run -d \
   --name clinical-diagnoses-frontend \
   --network clinical-diagnoses-network \
   -p 8080:80 \
-  clinical-diagnoses-frontend:2.2
+  clinical-diagnoses-frontend:2.5
 ```
 
 Abra [http://localhost:8080](http://localhost:8080). El volumen `clinical-diagnoses-storage` mantiene los archivos del backend entre recreaciones del contenedor. Esta modalidad es útil para una demostración sencilla; el despliegue principal descrito a continuación utiliza Kubernetes.
 
 ## Desplegar en Kubernetes con kind
 
-Los manifiestos utilizan el namespace `clinical-diagnoses`, la imagen `clinical-diagnoses-backend:2.1` y la imagen `clinical-diagnoses-frontend:2.2`. Si el clúster kind local se llama `local-dev`, cárguele las imágenes construidas:
+Los manifiestos utilizan el namespace `clinical-diagnoses`, la imagen `clinical-diagnoses-backend:2.1` y la imagen `clinical-diagnoses-frontend:2.5`. Si el clúster kind local se llama `local-dev`, cárguele las imágenes construidas:
 
 ```bash
-kind load docker-image clinical-diagnoses-backend:2.1 clinical-diagnoses-frontend:2.2 --name local-dev
+kind load docker-image clinical-diagnoses-backend:2.1 clinical-diagnoses-frontend:2.5 --name local-dev
 ```
 
 Si el clúster tiene otro nombre, reemplace `local-dev` por el nombre que muestra `kind get clusters`.
@@ -179,14 +199,73 @@ kubectl port-forward -n clinical-diagnoses service/clinical-diagnoses-frontend-s
 
 Con el túnel activo, visite [http://localhost:8080](http://localhost:8080). El Service del frontend es de tipo `LoadBalancer`; en kind normalmente no recibe una IP externa, por lo que el reenvío de puertos es una forma directa de acceder a la aplicación.
 
+### Verificar archivos persistidos y datos cifrados dentro del pod
+
+Las historias se guardan en `/app/storage` dentro del pod del backend. El PVC `clinical-diagnoses-storage` monta esa ruta. Para localizar el pod:
+
+```bash
+kubectl get pods -n clinical-diagnoses -l app=clinical-diagnoses-backend
+```
+
+Abre una consola dentro del contenedor:
+
+```bash
+kubectl exec -it -n clinical-diagnoses deployment/clinical-diagnoses-backend -- sh
+```
+
+En el prompt del contenedor, lista el volumen, los archivos de las historias y el directorio de autenticación:
+
+```sh
+pwd
+ls -lah /app/storage
+ls -lah /app/storage/.auth
+```
+
+Cada historia normalmente ocupa dos archivos con el mismo identificador: `<id>.json` contiene los metadatos codificados, la clave compartida de la demostración y el hash de la imagen; `<id>.enc` contiene la imagen cifrada, codificada en Base64. Para comprobar que cada par existe, revisar los campos del JSON y validar el Base64 de las imágenes sin imprimir datos clínicos, ejecuta dentro del contenedor:
+
+```sh
+python - <<'PY'
+import base64
+import json
+from pathlib import Path
+
+storage = Path('/app/storage')
+json_ids = {path.stem for path in storage.glob('*.json')}
+image_ids = {path.stem for path in storage.glob('*.enc')}
+
+if not json_ids and not image_ids:
+    print('No hay archivos de historias en /app/storage.')
+
+for record_id in sorted(json_ids | image_ids):
+    metadata_path = storage / f'{record_id}.json'
+    image_path = storage / f'{record_id}.enc'
+    print(f'{record_id}: JSON {"OK" if record_id in json_ids else "FALTA"} | ENC {"OK" if record_id in image_ids else "FALTA"}')
+
+    if metadata_path.exists():
+        metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
+        print('  Campos JSON:', ', '.join(sorted(metadata.keys())))
+
+    if image_path.exists():
+        try:
+            encrypted_bytes = base64.b64decode(image_path.read_text(encoding='utf-8'), validate=True)
+            print(f'  Base64 válido; {len(encrypted_bytes)} bytes de IV y contenido cifrado.')
+        except Exception as error:
+            print(f'  Base64 inválido: {error}')
+PY
+```
+
+Sal del contenedor con `exit`. Para revisar una historia descifrada, usa la interfaz con una sesión autorizada; no imprimas en la terminal el JSON completo, `.auth/users.json` ni `.auth/session.key`. El primero contiene hashes de contraseñas y el segundo es la clave de firma de sesión. Esta revisión solo confirma que los archivos y su codificación existen; no demuestra que el cifrado sea seguro. En esta implementación académica, `shared_key` está guardada junto a los metadatos y el esquema no ofrece protección adecuada para información clínica real.
+
+La eliminación lógica mueve los archivos a `/app/trash`, que no está montado en el PVC. Puedes listar esa carpeta mientras el pod siga activo con `ls -lah /app/trash`; sus contenidos pueden perderse al eliminar el pod.
+
 ### Actualizar las imágenes durante el desarrollo
 
 Después de modificar el código, reconstruya las imágenes, vuelva a cargarlas en kind y reinicie los Deployments para que los pods usen la nueva versión:
 
 ```bash
 docker build -t clinical-diagnoses-backend:2.1 ./backend
-docker build -t clinical-diagnoses-frontend:2.2 ./frontend
-kind load docker-image clinical-diagnoses-backend:2.1 clinical-diagnoses-frontend:2.2 --name local-dev
+docker build -t clinical-diagnoses-frontend:2.5 ./frontend
+kind load docker-image clinical-diagnoses-backend:2.1 clinical-diagnoses-frontend:2.5 --name local-dev
 kubectl rollout restart deployment/clinical-diagnoses-backend -n clinical-diagnoses
 kubectl rollout restart deployment/clinical-diagnoses-frontend -n clinical-diagnoses
 ```

@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: clinical-diagnoses-frontend:2.2
+          image: clinical-diagnoses-frontend:2.5
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80

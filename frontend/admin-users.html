@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07151c" />
+  <title>Administración de usuarios · Clinical-Diagnoses</title>
+  <link rel="stylesheet" href="/styles.css?v=2.5.0" />
+</head>
+<body class="route-pending">
+  <div class="container">
+      <header class="app-header">
+        <div class="app-brand">
+          <p class="eyebrow">Clinical-Diagnoses · Sistemas en la Nube</p>
+          <h1>Historias Clínicas Seguras</h1>
+          <p class="page-description">Administración de usuarios y accesos.</p>
+        </div>
+        <div class="account-toolbar">
+          <div class="account-identity">
+            <span id="currentUserName" class="account-name"></span>
+            <span id="currentUserRole" class="account-role"></span>
+            <span id="currentUserUsername" class="account-username"></span>
+          </div>
+          <a class="secondary-btn" href="/change-password">Cambiar contraseña</a>
+          <a class="secondary-btn" href="/app">Historias clínicas</a>
+          <button class="secondary-btn" type="button" data-logout>Cerrar sesión</button>
+        </div>
+      </header>
+<section class="admin-panel" aria-labelledby="adminTitle">
+        <div class="admin-panel-header">
+          <div>
+            <p class="eyebrow">Administración</p>
+            <h2 id="adminTitle">Usuarios y accesos</h2>
+            <p class="section-description">Crea cuentas, actualiza perfiles y restablece contraseñas.</p>
+          </div>
+        </div>
+
+        <div class="admin-grid">
+          <form id="createUserForm" class="admin-form">
+            <h3>Crear usuario</h3>
+            <label for="newUsername">Nombre de usuario</label>
+            <input id="newUsername" name="username" type="text" pattern="[a-z0-9][a-z0-9._-]{2,31}" maxlength="32" autocomplete="off" required />
+            <span class="field-hint">3–32 caracteres: minúsculas, números, punto, guion o guion bajo.</span>
+
+            <label for="newDisplayName">Nombre completo</label>
+            <input id="newDisplayName" name="display_name" type="text" maxlength="100" required />
+
+            <label for="newRole">Perfil</label>
+            <select id="newRole" name="role" required>
+              <option value="doctor">Doctor</option>
+              <option value="admin">Administrador</option>
+            </select>
+
+            <label for="newUserPassword">Contraseña temporal</label>
+            <input id="newUserPassword" name="password" type="password" minlength="12" autocomplete="new-password" required />
+            <span class="field-hint">La persona deberá cambiarla al iniciar sesión.</span>
+
+            <p id="createUserMessage" class="form-message hidden" role="status"></p>
+            <button class="primary-btn" type="submit">Crear cuenta</button>
+          </form>
+
+          <div class="admin-user-management">
+            <div class="admin-users-title-row">
+              <h3>Cuentas existentes</h3>
+              <span id="adminUsersSummary" class="admin-users-summary" aria-live="polite">Cargando…</span>
+            </div>
+            <p class="admin-help-text">El estado indica si la cuenta puede iniciar sesión. También se muestra si la contraseña temporal está pendiente de cambio.</p>
+            <p id="adminUsersMessage" class="form-message hidden" role="status"></p>
+            <div id="adminUsersList" class="admin-user-list" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+  </div>
+  <dialog id="resetPasswordDialog" class="admin-dialog" aria-labelledby="resetPasswordTitle">
+    <form id="resetPasswordForm" class="admin-form">
+      <p class="eyebrow">Seguridad de la cuenta</p>
+      <h2 id="resetPasswordTitle">Restablecer contraseña</h2>
+      <p id="resetPasswordHint" class="section-description"></p>
+      <label for="resetPasswordInput">Nueva contraseña temporal</label>
+      <input id="resetPasswordInput" name="password" type="password" minlength="12" autocomplete="new-password" required />
+      <span class="field-hint">La persona deberá cambiarla al iniciar sesión.</span>
+      <p id="resetPasswordMessage" class="form-message hidden" role="alert"></p>
+      <div class="dialog-actions">
+        <button class="secondary-btn" type="button" id="cancelResetPassword">Cancelar</button>
+        <button class="primary-btn" type="submit" id="confirmResetPassword">Guardar contraseña temporal</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="/auth.js?v=2.5.0"></script>
+  <script src="/admin.js?v=2.5.0"></script>
+</body>
+</html>

@@ -277,7 +277,7 @@
    x="952"
    y="224"
    class="mono"
-   id="text20">clinical-diagnoses-frontend:2.2</text><text
+   id="text20">clinical-diagnoses-frontend:2.5</text><text
    x="952"
    y="250"
    class="mono"
@@ -550,7 +550,7 @@
    x="630"
    y="602"
    class="mono"
-   id="text53">clinical-diagnoses-frontend:2.2</text><path
+   id="text53">clinical-diagnoses-frontend:2.5</text><path
    d="M 630,619 H 894"
    stroke="#294a54"
    id="path53" /><text
